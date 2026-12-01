@@ -65,16 +65,16 @@ def parse_filename(filename: str) -> dict:
         time = int(t.group(1))
 
     exp_code = filename.split('_')[0]
-    print(exp_code)
 
-    return {'experiment': exp_code,
-    'time, h': time
+    return {
+        'experiment': exp_code,
+        'time, h': time
     }
 
 cwd = Path(__file__).parent
 
 # Load input experiment and master data file
-exp_file = '468-040-01-Exp3_24h_26-11-17.xls'
+exp_file = '468-040-01-Exp4_48h_26-11-26.xls'
 tidy_file = '468-040-01_tidy_data.xlsx'
 
 exp_df = pd.read_excel(cwd / exp_file, engine='calamine')
@@ -107,16 +107,18 @@ for _, row in exp_df.iterrows():
 
     # Left: col names from tidy data file, right: col names from experiment data file
     tidy_row = {
-      'fccs_sample_name': row.iloc[0],
-      **parsed,
-      **filename_parsed,
-      '%viability': row.get('%viability'),
-      'cell_count':  row.get('count'),
-      'GFP_%':      row.get('%GFP-only'),
-      'GFP_mfi':    row.get('GFP+_mfi'),
-      'CHER_%':     row.get('%CHE-only'),
-      'CHER_mfi':   row.get('CHE+_mfi'),
-      'cotrans_%':  row.get('%co-transfected'),
+        'fccs_sample_name': row.iloc[0],
+        **parsed,
+        **filename_parsed,
+        '%viability':   row.get('%viability'),
+        'cell_count':   row.get('count'),
+        'GFP_single_%': row.get('%GFP-only'),
+        'GFP_total_%':  row.get('%GFP-only') + (row.get('%co-transfected') or 0),
+        'GFP_mfi':      row.get('GFP+_mfi'),
+        'CHER_single_%':row.get('%CHE-only'),
+        'CHER_total_%': row.get('%CHE-only') + (row.get('%co-transfected') or 0),
+        'CHER_mfi':     row.get('CHE+_mfi'),
+        'cotrans_%':    row.get('%co-transfected'),
   }
 
   # Check if row is already present in the tidy dataframe (all below cell values in row match)
@@ -125,12 +127,14 @@ for _, row in exp_df.iterrows():
     else:
         exists = (
         (tidy_df['%viability'] == tidy_row['%viability']) &
-        (tidy_df['GFP_%'] == tidy_row['GFP_%']) &
+        (tidy_df['GFP_single_%'] == tidy_row['GFP_single_%']) &
         (tidy_df['cell_count'] == tidy_row['cell_count'])
         ).any()
 
     if not exists:
-      new_rows.append(tidy_row)
+        new_rows.append(tidy_row)
+    else:
+        print(f'Sample already imported: {tidy_row['experiment']}: {tidy_row['fccs_sample_name']}')
 
 # Construct interim dataframe from extracted values
 temp_df = pd.DataFrame(new_rows)
@@ -153,8 +157,6 @@ for row in range(ws.max_row, 1, -1):
         last_row = row
         break
 
-print(f'Last data row: {last_row}')
-
 start_row = last_row + 1
 for row, values in enumerate(temp_df.itertuples(index=False, name=None), start=start_row):
     for col, value in enumerate(values, start=1):
@@ -162,4 +164,5 @@ for row, values in enumerate(temp_df.itertuples(index=False, name=None), start=s
 
 wb.save(cwd / tidy_file)
 
-print('Data import successfull')
+print(f'Imported {len(temp_df)} samples from {exp_file}')
+print()
